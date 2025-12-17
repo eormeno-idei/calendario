@@ -1,0 +1,706 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Calendario Académico 2026-2027 | FCEFN - UNSJ</title>
+    
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700;900&display=swap');
+
+        :root {
+            --primary-color: #e67e22; 
+            --primary-gradient: linear-gradient(90deg, #e67e22 0%, #f39c12 100%);
+            
+            --accent-color: #d35400;
+            --bg-color: #f4f7f6;
+            --text-color: #333;
+            
+            /* Colores Eventos */
+            --color-feriado: #e74c3c;
+            --color-examen: #e67e22;
+            --color-clases: #27ae60;
+            --color-receso: #9b59b6;
+            --color-admin: #f1c40f;
+            --color-mensual: #2980b9;
+            
+            /* Estilos Grilla */
+            --weekend-bg: #f8f9fa;
+            --weekend-text: #ccc;
+            --other-month-text: #e0e0e0;
+            
+            /* Colores Footer Tablas */
+            --table-header-orange-light: #f4a261;
+            --table-header-orange-dark: #e67e22;
+            --table-bg-gray: #f0f4f8;
+        }
+
+        body {
+            font-family: 'Roboto', sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            margin: 0;
+            padding: 20px;
+            display: flex; flex-direction: column; align-items: center;
+        }
+
+        header { text-align: center; margin-bottom: 20px; max-width: 800px; }
+        h1 { margin: 0; color: var(--primary-color); font-size: 1.8rem; text-transform: uppercase; font-weight: 900; }
+        h2 { margin: 5px 0 15px; font-weight: 400; color: #555; font-size: 1rem; }
+
+        .btn-download {
+            background-color: var(--primary-color); color: white; border: none; padding: 10px 25px;
+            border-radius: 50px; cursor: pointer; font-size: 0.9rem; margin-top: 10px;
+            display: inline-flex; align-items: center; gap: 8px; transition: transform 0.2s;
+            font-weight: bold; text-transform: uppercase; box-shadow: 0 4px 6px rgba(230, 126, 34, 0.3);
+        }
+        .btn-download:hover { transform: translateY(-2px); }
+
+        /* --- CALENDARIO INTERACTIVO --- */
+        .calendar-wrapper {
+            background: white; border-radius: 12px; box-shadow: 0 10px 25px rgba(0,0,0,0.1);
+            overflow: hidden; width: 100%; max-width: 700px;
+            display: flex; flex-direction: column; margin-bottom: 20px;
+        }
+
+        .calendar-header {
+            display: flex; justify-content: space-between; align-items: center;
+            padding: 15px 20px; background: var(--primary-gradient); color: white;
+        }
+        .calendar-header button {
+            background: rgba(255,255,255,0.2); border: 1px solid rgba(255,255,255,0.4);
+            color: white; padding: 5px 12px; border-radius: 4px; cursor: pointer; font-weight: bold;
+        }
+        .current-month { font-size: 1.3rem; font-weight: bold; text-transform: capitalize; }
+
+        .weekdays, .days-grid {
+            display: grid; grid-template-columns: 0.6fr repeat(5, 1fr) 0.6fr;
+        }
+        .weekdays {
+            background: #f8f9fa; padding: 8px 0; text-align: center;
+            font-size: 0.9rem; font-weight: bold; color: #7f8c8d; border-bottom: 1px solid #eee;
+        }
+        .days-grid { padding: 10px; gap: 4px; background: #fff; }
+
+        .day {
+            height: 50px; border: 1px solid #f0f0f0; border-radius: 4px;
+            padding: 2px; position: relative; background: white; 
+        }
+        .day:not(.weekend):not(.other-month):hover { 
+            background-color: #fff8e1; border-color: var(--primary-color); cursor: pointer;
+        }
+        .day.other-month { color: var(--other-month-text); pointer-events: none; }
+        .day.weekend { background-color: var(--weekend-bg); color: var(--weekend-text); pointer-events: none; }
+        
+        .split-cell { background: linear-gradient(45deg, white 48%, #ddd 49%, white 52%); }
+        .split-cell.weekend { background: linear-gradient(45deg, var(--weekend-bg) 48%, #ccc 49%, var(--weekend-bg) 52%) !important; }
+
+        .day-number { font-weight: bold; font-size: 0.9rem; display: block; margin-left: 2px; }
+        .day-number-top { position: absolute; top: 2px; left: 4px; }
+        .day-number-bottom { position: absolute; bottom: 2px; right: 4px; }
+
+        .bars-container { display: flex; gap: 2px; margin-top: 2px; flex-wrap: wrap; padding-left: 2px; }
+        .color-bar { width: 100%; height: 4px; border-radius: 2px; margin-bottom: 1px; }
+        .bars-top { position: absolute; top: 5px; right: 5px; width: 40%; display: flex; flex-direction: column; gap: 1px;}
+        .bars-bottom { position: absolute; bottom: 5px; left: 5px; width: 40%; display: flex; flex-direction: column; gap: 1px;}
+
+        /* --- LISTA DE REFERENCIAS --- */
+        .month-events-list {
+            padding: 12px 15px; border-top: 1px solid #eee; background: #fff;
+            font-size: 0.85rem; color: #444; min-height: 40px;
+        }
+        .references-grid {
+            display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px 20px;
+        }
+        .event-item { display: flex; align-items: center; line-height: 1.3; }
+        .event-date-badge { 
+            background-color: #fdf2e9; color: #d35400; padding: 1px 6px; 
+            border-radius: 4px; font-weight: 700; margin-right: 8px; 
+            white-space: nowrap; font-size: 0.8rem; border: 1px solid #fadbd8;
+        }
+        .event-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; margin-right: 8px; flex-shrink: 0; }
+        .event-title { font-weight: 500; }
+
+        /* --- PDF ESTILOS --- */
+        #pdf-render-area {
+            position: fixed; top: -10000px; left: -10000px;
+            width: 900px; /* Ancho fijo para A4 */
+            /* El alto se ajustará al contenido, pero ponemos un mínimo */
+            min-height: 1200px; 
+            background: white; padding: 30px 40px; box-sizing: border-box;
+            display: flex; flex-direction: column; gap: 10px;
+        }
+        
+        /* PDF Banner */
+        .pdf-banner {
+            background: var(--primary-gradient); color: white; padding: 15px 40px;
+            display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px;
+        }
+        .banner-left { display: flex; flex-direction: column; }
+        .banner-title-line { font-size: 34px; font-weight: 900; line-height: 0.9; text-transform: uppercase; letter-spacing: -1px; }
+        .banner-center {
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            border-left: 2px solid rgba(255,255,255,0.3); border-right: 2px solid rgba(255,255,255,0.3); padding: 0 30px;
+        }
+        .banner-year { font-size: 38px; font-weight: 700; line-height: 0.9; color: rgba(255, 255, 255, 0.6); }
+        .banner-right { text-align: right; }
+        .banner-logo-text { font-size: 42px; font-weight: 300; line-height: 0.8; margin-bottom: 5px; letter-spacing: -2px; }
+        .banner-faculty { font-size: 10px; line-height: 1.2; font-weight: 400; }
+
+        /* PDF Info Section */
+        .pdf-info-section {
+            display: flex; flex-direction: column; gap: 3px; font-size: 9px; margin-bottom: 5px;
+        }
+        .info-row { display: flex; align-items: center; margin-bottom: 2px; }
+        .info-label {
+            background: var(--primary-gradient); color: white; font-weight: 700;
+            padding: 3px 8px; width: 120px; text-align: right; margin-right: 8px;
+            border-radius: 2px; text-transform: uppercase; font-size: 8px;
+        }
+        .info-value { font-weight: 700; color: #333; font-size: 9px; }
+        
+        /* Bloque Clases */
+        .classes-container { margin-top: 3px; }
+        .classes-header {
+            background: var(--primary-gradient); color: white; font-weight: 900;
+            text-transform: uppercase; padding: 3px 10px; width: fit-content;
+            border-radius: 2px 2px 0 0; font-size: 9px;
+        }
+        .classes-content {
+            background-color: #f0f0f0; padding: 5px 10px; font-weight: 500; color: #333;
+            line-height: 1.4; border-radius: 0 2px 2px 2px; font-size: 9px; display: flex; gap: 15px;
+        }
+        .classes-content div strong { font-weight: 900; margin-right: 3px; }
+
+        /* PDF Grid */
+        .pdf-grid-year { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; row-gap: 15px; margin-bottom: 10px; }
+        
+        .pdf-month-card { border: 1px solid #e0e0e0; border-radius: 4px; overflow: hidden; display: flex; flex-direction: column; }
+        .pdf-month-title {
+            background: var(--primary-color); color: white; text-align: center;
+            font-weight: bold; font-size: 9px; padding: 2px; text-transform: capitalize;
+        }
+        .pdf-days-header {
+            display: grid; grid-template-columns: 0.6fr repeat(5, 1fr) 0.6fr;
+            background: #f5f5f5; font-size: 6px; text-align: center; font-weight: bold; color: #555;
+        }
+        .pdf-days-grid {
+            display: grid; grid-template-columns: 0.6fr repeat(5, 1fr) 0.6fr; border-bottom: 1px solid #ddd;
+        }
+        .pdf-day-cell { height: 18px; border-right: 1px solid #f0f0f0; border-bottom: 1px solid #f0f0f0; position: relative; background: white; overflow: hidden; }
+        .pdf-day-cell.other-month { background: #fff; }
+        .pdf-day-cell.weekend { background: #f9f9f9; }
+        .pdf-day-num { font-size: 6px; font-weight: bold; position: absolute; top: 1px; left: 1px; z-index: 2; }
+        
+        /* PDF Split */
+        .pdf-split-line {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: linear-gradient(to top right, transparent 48%, #bbb 49%, #bbb 51%, transparent 52%);
+            z-index: 1;
+        }
+        .pdf-day-num-top { position: absolute; top: 0px; left: 1px; font-size: 5px; font-weight: bold; z-index: 5; }
+        .pdf-day-num-bot { position: absolute; bottom: 0px; right: 1px; font-size: 5px; font-weight: bold; z-index: 5; }
+        .pdf-split-dots-top { position: absolute; top: 1px; left: 8px; display: flex; gap: 1px; z-index: 5; }
+        .pdf-split-dots-bot { position: absolute; bottom: 1px; right: 8px; display: flex; gap: 1px; z-index: 5; }
+        .pdf-split-dot { width: 2px; height: 2px; border-radius: 50%; }
+
+        .pdf-bar { height: 2px; width: 100%; margin-top: 1px; }
+        .pdf-bars-container { margin-top: 7px; display: flex; flex-direction: column; gap: 1px; padding: 0 1px; }
+
+        /* Lista PDF */
+        .pdf-month-list { padding: 2px 4px; font-size: 5px; background: #fafafa; flex-grow: 1; border-top: 1px solid #eee; }
+        .pdf-list-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1px 5px; }
+        .pdf-list-item { display: flex; align-items: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.3; }
+        .pdf-dot { width: 3px; height: 3px; border-radius: 50%; margin-right: 2px; flex-shrink: 0; }
+        .pdf-range { font-weight: bold; margin-right: 2px; color: #e67e22; background: #fff3e0; padding: 0 1px; border-radius: 2px; }
+
+        /* --- PDF FOOTER INFO SECTION --- */
+        .footer-info-container {
+            display: flex; flex-direction: column; gap: 8px; font-family: 'Roboto', sans-serif;
+        }
+        
+        .footer-header {
+            background-color: var(--table-header-orange-light);
+            color: white; font-weight: 700; text-transform: uppercase; font-size: 10px;
+            padding: 3px 5px; text-align: center; border-radius: 2px 2px 0 0;
+        }
+        .footer-header.dark { background-color: var(--table-header-orange-dark); }
+        
+        .footer-table {
+            display: flex; background-color: var(--table-bg-gray); border-radius: 0 0 2px 2px;
+        }
+        
+        .footer-col {
+            flex: 1; padding: 5px; border-right: 1px solid #fff; display: flex; flex-direction: column; gap: 2px;
+        }
+        .footer-col:last-child { border-right: none; }
+        
+        .col-title { font-weight: 900; font-size: 8px; color: #333; margin-bottom: 2px; }
+        .col-content { font-size: 8px; color: #444; line-height: 1.3; }
+
+        .revalida-container { display: flex; gap: 8px; }
+        .revalida-block { flex: 1; background-color: var(--table-bg-gray); }
+        .revalida-content { padding: 5px; font-size: 8px; color: #444; display: flex; flex-direction: column; gap: 2px; }
+        .revalida-header { background-color: #dbe9f6; color: #2c3e50; font-weight: 900; text-transform: uppercase; font-size: 9px; padding: 3px 5px; text-align: center;}
+
+        .bottom-row { display: flex; gap: 8px; }
+        .bottom-card { flex: 1; background-color: var(--table-bg-gray); display: flex; flex-direction: column; }
+        .bottom-header { background-color: #dbe9f6; color: #2c3e50; font-weight: 700; font-size: 8px; padding: 3px; text-transform: uppercase; min-height: 20px; display: flex; align-items: center; }
+        .bottom-body { padding: 5px; font-size: 8px; color: #444; }
+
+        /* Colores */
+        .bg-feriado { background-color: var(--color-feriado); }
+        .bg-examen { background-color: var(--color-examen); }
+        .bg-clases { background-color: var(--color-clases); }
+        .bg-receso { background-color: var(--color-receso); }
+        .bg-admin { background-color: var(--color-admin); }
+        .bg-mensual { background-color: var(--color-mensual); }
+        
+        /* Leyenda Global */
+        .legend {
+            display: flex; flex-wrap: wrap; justify-content: center; gap: 15px;
+            margin-bottom: 20px; background: white; padding: 10px 20px;
+            border-radius: 8px; box-shadow: 0 2px 5px rgba(0,0,0,0.05);
+        }
+        .legend-item { display: flex; align-items: center; font-size: 0.85rem; font-weight: 500; }
+        .dot { width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>Calendario Académico 2026-2027</h1>
+        <h2>FCEFN - UNSJ (Res. 151/2025)</h2>
+        <button class="btn-download" onclick="generatePDF()">
+            <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 10v9m0 0l-3-3m3 3l3-3m2-9a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+            Descargar PDF (A4 Vertical)
+        </button>
+    </header>
+
+    <div class="legend">
+        <div class="legend-item"><div class="dot bg-clases"></div>Clases</div>
+        <div class="legend-item"><div class="dot bg-examen"></div>Exámenes</div>
+        <div class="legend-item"><div class="dot bg-mensual"></div>Mesa Mensual</div>
+        <div class="legend-item"><div class="dot bg-feriado"></div>Feriado</div>
+        <div class="legend-item"><div class="dot bg-receso"></div>Receso</div>
+        <div class="legend-item"><div class="dot bg-admin"></div>Admin</div>
+    </div>
+
+    <!-- CALENDARIO INTERACTIVO -->
+    <div class="calendar-wrapper">
+        <div class="calendar-header">
+            <button id="prevBtn">«</button>
+            <div class="current-month" id="monthDisplay">Abril 2026</div>
+            <button id="nextBtn">»</button>
+        </div>
+        <div class="weekdays">
+            <div>D</div><div>L</div><div>M</div><div>M</div><div>J</div><div>V</div><div>S</div>
+        </div>
+        <div class="days-grid" id="daysGrid"></div>
+        <div class="month-events-list" id="monthEventsList"></div>
+    </div>
+
+    <!-- RENDERIZADO OCULTO PARA PDF -->
+    <div id="pdf-render-area">
+        <!-- HEADER -->
+        <div class="pdf-banner">
+            <div class="banner-left">
+                <div class="banner-title-line">CALENDARIO</div>
+                <div class="banner-title-line">ACADÉMICO</div>
+            </div>
+            <div class="banner-center">
+                <div class="banner-year">2026</div>
+                <div class="banner-year">2027</div>
+            </div>
+            <div class="banner-right">
+                <div class="banner-logo-text">fcefn</div>
+                <div class="banner-faculty">Facultad de Ciencias Exactas,<br>Físicas y Naturales</div>
+            </div>
+        </div>
+
+        <!-- INFO -->
+        <div class="pdf-info-section">
+            <div class="info-row">
+                <div class="info-label">Resolución:</div>
+                <div class="info-value">151/2025-CD-FCEFN</div>
+            </div>
+            <div class="info-row">
+                <div class="info-label">Período Lectivo:</div>
+                <div class="info-value">Lunes 09 de marzo de 2026 al jueves 26 de noviembre de 2026.</div>
+            </div>
+            <div class="info-row">
+                <div class="info-label">Año académico:</div>
+                <div class="info-value">Miércoles 1 de abril 2026 al Miércoles 31 de marzo de 2027.</div>
+            </div>
+            <div class="classes-container">
+                <div class="classes-header">CLASES 2026</div>
+                <div class="classes-content">
+                    <div><strong>1er cuatrimestre:</strong> 09/03 al 24/06</div>
+                    <div><strong>2do cuatrimestre:</strong> 10/08 al 20/11</div>
+                    <div><strong>Receso invernal:</strong> 06/07 al 17/07</div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- CALENDAR GRID -->
+        <div class="pdf-grid-year" id="pdf-grid"></div>
+
+        <!-- FOOTER INFO TABLES -->
+        <div class="footer-info-container">
+            <!-- ORDINARIAS -->
+            <div>
+                <div class="footer-header">MESAS DE EXÁMENES ORDINARIAS</div>
+                <div class="footer-table">
+                    <div class="footer-col">
+                        <div class="col-title">Julio - Agosto 2026</div>
+                        <div class="col-content">
+                            29 de Junio al 4 de Julio<br>
+                            27 de Julio al 1 de Agosto<br>
+                            10 de Agosto al 14 de Agosto
+                        </div>
+                    </div>
+                    <div class="footer-col">
+                        <div class="col-title">Noviembre - Diciembre 2026</div>
+                        <div class="col-content">
+                            23 al 28 de Noviembre<br>
+                            30 de Nov. al 5 de Diciembre<br>
+                            14 al 19 de Diciembre
+                        </div>
+                    </div>
+                    <div class="footer-col">
+                        <div class="col-title">Febrero - Marzo 2027</div>
+                        <div class="col-content">
+                            22 al 27 de Febrero<br>
+                            1 al 6 de Marzo<br>
+                            15 al 20 de Marzo
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- EXTRAORDINARIAS -->
+            <div>
+                <div class="footer-header dark">MESAS DE EXÁMENES EXTRAORDINARIAS Y MENSUALES</div>
+                <div class="footer-table">
+                    <div class="footer-col">
+                        <div class="col-title">Mensual 1</div>
+                        <div class="col-content">20 al 25 de Abril</div>
+                    </div>
+                    <div class="footer-col">
+                        <div class="col-title">Extraordinaria 1</div>
+                        <div class="col-content">26 de Mayo al 01 de Junio</div>
+                    </div>
+                    <div class="footer-col">
+                        <div class="col-title">Mensual 2</div>
+                        <div class="col-content">22 al 28 de Septiembre</div>
+                    </div>
+                    <div class="footer-col">
+                        <div class="col-title">Extraordinaria 2</div>
+                        <div class="col-content">26 al 31 de Octubre</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- REVALIDA -->
+            <div class="revalida-container">
+                <div class="revalida-block">
+                    <div class="revalida-header">REVÁLIDA</div>
+                    <div class="revalida-content">
+                        <div><strong>Inscripciones:</strong> 25 de Marzo al 10 de Abril de 2026.</div>
+                        <div><strong>Evaluación y resultados:</strong> hasta el 24 de abril de 2026.</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TRAMITES -->
+            <div class="bottom-row">
+                <div class="bottom-card">
+                    <div class="bottom-header">PRESENTACIÓN DE PLANIFICACIÓN</div>
+                    <div class="bottom-body">
+                        <strong>Anuales y 1er Cuat:</strong> hasta 30/03/2026<br>
+                        <strong>2do Cuat:</strong> hasta 14/09/2026
+                    </div>
+                </div>
+                <div class="bottom-card">
+                    <div class="bottom-header">CERTIFICACIÓN DEFINITIVA</div>
+                    <div class="bottom-body">
+                        <strong>1er Cuat:</strong> 26 de Junio<br>
+                        <strong>2do Cuat:</strong> 27 de Noviembre
+                    </div>
+                </div>
+                <div class="bottom-card">
+                    <div class="bottom-header">PRESENTACIÓN DE INFORMES</div>
+                    <div class="bottom-body">
+                        <strong>1er Cuat:</strong> hasta 20/07/2026<br>
+                        <strong>2do Cuat:</strong> hasta 07/12/2026
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const START_MONTH = 3; const START_YEAR = 2026;
+        const END_MONTH = 2; const END_YEAR = 2027;
+        let currentNavDate = new Date(START_YEAR, START_MONTH, 1);
+
+        const academicEvents = [
+            { start: '2026-03-09', end: '2026-06-24', type: 'clases', title: '1º Cuatrimestre' },
+            { start: '2026-08-10', end: '2026-11-20', type: 'clases', title: '2º Cuatrimestre' },
+            { start: '2026-07-06', end: '2026-07-17', type: 'receso', title: 'Receso Invernal' },
+            { date: '2026-04-02', type: 'feriado', title: 'Malvinas / Jueves Santo' },
+            { date: '2026-04-03', type: 'feriado', title: 'Viernes Santo' },
+            { date: '2026-05-01', type: 'feriado', title: 'Día del Trabajador' },
+            { date: '2026-05-15', type: 'feriado', title: 'Asueto Docente' },
+            { date: '2026-05-25', type: 'feriado', title: 'Revolución de Mayo' },
+            { date: '2026-06-13', type: 'feriado', title: 'Fundación San Juan' },
+            { date: '2026-06-15', type: 'feriado', title: 'Gral. Güemes (Trasl.)' },
+            { date: '2026-06-20', type: 'feriado', title: 'Día de la Bandera' },
+            { date: '2026-08-17', type: 'feriado', title: 'Gral. San Martín' },
+            { date: '2026-09-11', type: 'feriado', title: 'Día del Maestro' },
+            { date: '2026-10-10', type: 'feriado', title: 'Aniversario UNSJ' },
+            { date: '2026-10-12', type: 'feriado', title: 'Div. Cultural' },
+            { date: '2026-11-23', type: 'feriado', title: 'Soberanía (Trasl.)' },
+            { date: '2026-11-26', type: 'feriado', title: 'Día No Docente' },
+            { date: '2026-12-07', type: 'feriado', title: 'Mujer Universitaria' },
+            { date: '2026-12-08', type: 'feriado', title: 'Inmaculada Concepción' },
+            { date: '2026-12-25', type: 'feriado', title: 'Navidad' },
+            { date: '2027-01-01', type: 'feriado', title: 'Año Nuevo' },
+            { date: '2027-02-15', type: 'feriado', title: 'Carnaval' },
+            { date: '2027-02-16', type: 'feriado', title: 'Carnaval' },
+            { date: '2027-03-24', type: 'feriado', title: 'Memoria y Justicia' },
+            { start: '2026-06-29', end: '2026-07-04', type: 'examen', title: 'Mesa Ordinaria' },
+            { start: '2026-07-27', end: '2026-08-01', type: 'examen', title: 'Mesa Ordinaria' },
+            { start: '2026-08-10', end: '2026-08-14', type: 'examen', title: 'Mesa Ordinaria' },
+            { start: '2026-11-23', end: '2026-11-28', type: 'examen', title: 'Mesa Ordinaria' },
+            { start: '2026-11-30', end: '2026-12-05', type: 'examen', title: 'Mesa Ordinaria' },
+            { start: '2026-12-14', end: '2026-12-19', type: 'examen', title: 'Mesa Ordinaria' },
+            { start: '2027-02-22', end: '2027-02-27', type: 'examen', title: 'Mesa Ordinaria' },
+            { start: '2027-03-01', end: '2027-03-06', type: 'examen', title: 'Mesa Ordinaria' },
+            { start: '2027-03-15', end: '2027-03-20', type: 'examen', title: 'Mesa Ordinaria' },
+            { start: '2026-05-26', end: '2026-06-01', type: 'examen', title: 'Mesa Extra' },
+            { start: '2026-10-26', end: '2026-10-31', type: 'examen', title: 'Mesa Extra' },
+            { start: '2026-04-20', end: '2026-04-25', type: 'mensual', title: 'Mesa Mensual' },
+            { start: '2026-09-22', end: '2026-09-28', type: 'mensual', title: 'Mesa Mensual' },
+            { start: '2026-03-25', end: '2026-04-10', type: 'admin', title: 'Inscrip. Reválidas' },
+            { date: '2026-04-24', type: 'admin', title: 'Límite Reválidas' },
+            { start: '2026-08-03', end: '2026-08-28', type: 'admin', title: 'Inscrip. 2º Cuat.' }
+        ];
+
+        function getEvents(dateStr) {
+            const current = new Date(dateStr + "T00:00:00");
+            return academicEvents.filter(ev => {
+                if (ev.date) return ev.date === dateStr;
+                if (ev.start && ev.end) {
+                    const s = new Date(ev.start + "T00:00:00");
+                    const e = new Date(ev.end + "T00:00:00");
+                    return current >= s && current <= e;
+                }
+                return false;
+            }).sort((a, b) => (a.type === 'feriado' ? -1 : 1));
+        }
+
+        function generateMonthData(year, month) {
+            const firstDayOfMonth = new Date(year, month, 1);
+            const daysInMonth = new Date(year, month + 1, 0).getDate();
+            const padding = firstDayOfMonth.getDay();
+            const prevMonthLastDate = new Date(year, month, 0).getDate();
+            let grid = new Array(35).fill(null);
+            
+            for (let i = 0; i < padding; i++) grid[i] = { type: 'prev', num: prevMonthLastDate - padding + i + 1 };
+            for (let i = 1; i <= daysInMonth; i++) {
+                const index = padding + i - 1;
+                const dStr = `${year}-${String(month+1).padStart(2,'0')}-${String(i).padStart(2,'0')}`;
+                if (index < 35) grid[index] = { type: 'curr', num: i, dateStr: dStr };
+                else {
+                    const targetIndex = index - 7;
+                    const existing = grid[targetIndex];
+                    grid[targetIndex] = { type: 'split', top: existing, bottom: { type: 'curr', num: i, dateStr: dStr } };
+                }
+            }
+            let nextMonthCounter = 1;
+            for (let i = 0; i < 35; i++) if (grid[i] === null) grid[i] = { type: 'next', num: nextMonthCounter++ };
+            return grid;
+        }
+
+        function groupEvents(events) {
+            if (events.length === 0) return [];
+            events.sort((a, b) => (a.title !== b.title) ? a.title.localeCompare(b.title) : a.day - b.day);
+            const grouped = []; let currentGroup = null;
+            events.forEach(ev => {
+                if (!currentGroup) currentGroup = { title: ev.title, type: ev.type, ranges: [[ev.day]] };
+                else {
+                    if (ev.title === currentGroup.title && ev.type === currentGroup.type) {
+                        const lastRange = currentGroup.ranges[currentGroup.ranges.length - 1];
+                        const lastDay = lastRange[lastRange.length - 1];
+                        if (ev.day === lastDay + 1) lastRange.push(ev.day);
+                        else if (ev.day !== lastDay) currentGroup.ranges.push([ev.day]);
+                    } else { grouped.push(currentGroup); currentGroup = { title: ev.title, type: ev.type, ranges: [[ev.day]] }; }
+                }
+            });
+            if (currentGroup) grouped.push(currentGroup);
+            return grouped.map(g => {
+                const dateStr = g.ranges.map(r => (r.length === 1) ? `${r[0]}` : (r.length === 2) ? `${r[0]}-${r[1]}` : `${r[0]}-${r[r.length-1]}`).join(', ');
+                return { dates: dateStr, title: g.title, type: g.type };
+            });
+        }
+
+        function loadCalendar() {
+            const month = currentNavDate.getMonth();
+            const year = currentNavDate.getFullYear();
+            const monthName = new Date(year, month, 1).toLocaleDateString('es-ES', { month: 'long' });
+            document.getElementById('monthDisplay').innerText = `${monthName.charAt(0).toUpperCase() + monthName.slice(1)} ${year}`;
+            document.getElementById('prevBtn').disabled = (year === START_YEAR && month === START_MONTH);
+            document.getElementById('nextBtn').disabled = (year === END_YEAR && month === END_MONTH);
+
+            const gridData = generateMonthData(year, month);
+            const gridEl = document.getElementById('daysGrid');
+            const listEl = document.getElementById('monthEventsList');
+            gridEl.innerHTML = ''; listEl.innerHTML = '';
+            let eventsForList = [];
+
+            gridData.forEach((cell, idx) => {
+                const isWeekend = (idx % 7 === 0 || idx % 7 === 6);
+                const dayEl = document.createElement('div');
+                dayEl.classList.add('day');
+                if (isWeekend) dayEl.classList.add('weekend');
+
+                if (cell.type === 'split') {
+                    dayEl.classList.add('split-cell');
+                    const tn = document.createElement('span'); tn.className='day-number day-number-top'; tn.innerText=cell.top.num; dayEl.appendChild(tn);
+                    const bn = document.createElement('span'); bn.className='day-number day-number-bottom'; bn.innerText=cell.bottom.num; dayEl.appendChild(bn);
+                    if(!isWeekend) {
+                        const evT = getEvents(cell.top.dateStr); const evB = getEvents(cell.bottom.dateStr);
+                        if(evT.length) { const bc = document.createElement('div'); bc.className='bars-top'; evT.forEach(e => { const b=document.createElement('div'); b.className=`color-bar bg-${e.type}`; bc.appendChild(b); eventsForList.push({day: cell.top.num, ...e}); }); dayEl.appendChild(bc); }
+                        if(evB.length) { const bc = document.createElement('div'); bc.className='bars-bottom'; evB.forEach(e => { const b=document.createElement('div'); b.className=`color-bar bg-${e.type}`; bc.appendChild(b); eventsForList.push({day: cell.bottom.num, ...e}); }); dayEl.appendChild(bc); }
+                    }
+                } else {
+                    if (cell.type === 'prev' || cell.type === 'next') dayEl.classList.add('other-month');
+                    const num = document.createElement('span'); num.className = 'day-number'; num.innerText = cell.num; dayEl.appendChild(num);
+                    if (cell.type === 'curr' && !isWeekend) {
+                        const evs = getEvents(cell.dateStr);
+                        if (evs.length > 0) {
+                            const bc = document.createElement('div'); bc.className='bars-container';
+                            evs.forEach(e => { const b = document.createElement('div'); b.className = `color-bar bg-${e.type}`; bc.appendChild(b); eventsForList.push({day: cell.num, ...e}); });
+                            dayEl.appendChild(bc);
+                        }
+                    }
+                }
+                gridEl.appendChild(dayEl);
+            });
+            renderMonthList(eventsForList, listEl);
+        }
+
+        function renderMonthList(events, container) {
+            if (events.length === 0) { container.innerHTML += '<div style="color:#999; text-align:center;">Sin actividades especiales.</div>'; return; }
+            const grouped = groupEvents(events);
+            const gridDiv = document.createElement('div'); gridDiv.className = 'references-grid';
+            grouped.forEach(g => {
+                const item = document.createElement('div'); item.className = 'event-item';
+                const isLong = g.dates.length > 15;
+                if (isLong) item.innerHTML = `<span class="event-dot bg-${g.type}"></span> <span class="event-title">${g.title}</span>`;
+                else item.innerHTML = `<span class="event-dot bg-${g.type}"></span><span class="event-date-badge">${g.dates}</span> <span class="event-title">${g.title}</span>`;
+                gridDiv.appendChild(item);
+            });
+            container.appendChild(gridDiv);
+        }
+
+        document.getElementById('prevBtn').onclick = () => { currentNavDate.setMonth(currentNavDate.getMonth() - 1); loadCalendar(); };
+        document.getElementById('nextBtn').onclick = () => { currentNavDate.setMonth(currentNavDate.getMonth() + 1); loadCalendar(); };
+
+        // --- PDF GENERATOR ---
+        async function generatePDF() {
+            const { jsPDF } = window.jspdf;
+            const pdfGrid = document.getElementById('pdf-grid'); pdfGrid.innerHTML = ''; 
+            for (let i = 0; i < 12; i++) {
+                const date = new Date(START_YEAR, START_MONTH + i, 1);
+                const monthCard = createMonthHTML(date);
+                pdfGrid.appendChild(monthCard);
+            }
+            const element = document.getElementById('pdf-render-area');
+            const canvas = await html2canvas(element, { scale: 2, useCORS: true });
+            const imgData = canvas.toDataURL('image/png');
+            const doc = new jsPDF('p', 'mm', 'a4');
+            const pdfWidth = doc.internal.pageSize.getWidth();
+            const margin = 10;
+            const contentWidth = pdfWidth - (margin * 2);
+            
+            // Auto scale to fit height
+            const imgProps = doc.getImageProperties(imgData);
+            const ratio = imgProps.width / imgProps.height;
+            const finalHeight = contentWidth / ratio;
+            
+            doc.addImage(imgData, 'PNG', margin, margin, contentWidth, finalHeight);
+            doc.save('Calendario_Academico_FCEFN_Vertical.pdf');
+        }
+
+        function createMonthHTML(date) {
+            const year = date.getFullYear();
+            const month = date.getMonth();
+            const card = document.createElement('div'); card.className = 'pdf-month-card';
+            const monthName = date.toLocaleDateString('es-ES', { month: 'long' });
+            const title = document.createElement('div'); title.className = 'pdf-month-title';
+            title.innerText = `${monthName.charAt(0).toUpperCase() + monthName.slice(1)} ${year}`;
+            card.appendChild(title);
+            const daysHeader = document.createElement('div'); daysHeader.className = 'pdf-days-header';
+            ['D','L','M','M','J','V','S'].forEach(d => { const s=document.createElement('span'); s.innerText=d; daysHeader.appendChild(s);});
+            card.appendChild(daysHeader);
+            const grid = document.createElement('div'); grid.className = 'pdf-days-grid';
+            const monthData = generateMonthData(year, month);
+            let eventsForList = [];
+
+            monthData.forEach((cell, idx) => {
+                const isWeekend = (idx % 7 === 0 || idx % 7 === 6);
+                const el = document.createElement('div'); el.className = 'pdf-day-cell';
+                if (isWeekend) el.classList.add('weekend');
+                
+                if (cell.type === 'split') {
+                    const diag = document.createElement('div'); diag.className = 'pdf-split-line'; el.appendChild(diag);
+                    const tNum = document.createElement('span'); tNum.className = 'pdf-day-num-top'; tNum.innerText = cell.top.num; el.appendChild(tNum);
+                    const bNum = document.createElement('span'); bNum.className = 'pdf-day-num-bot'; bNum.innerText = cell.bottom.num; el.appendChild(bNum);
+                    if (!isWeekend) {
+                        const evT = getEvents(cell.top.dateStr); const evB = getEvents(cell.bottom.dateStr);
+                        evT.forEach(e => eventsForList.push({day: cell.top.num, ...e})); evB.forEach(e => eventsForList.push({day: cell.bottom.num, ...e}));
+                        if(evT.length) { const d=document.createElement('div'); d.className='pdf-split-dots-top'; evT.forEach(e=>{const b=document.createElement('div'); b.className=`pdf-split-dot bg-${e.type}`; d.appendChild(b);}); el.appendChild(d); }
+                        if(evB.length) { const d=document.createElement('div'); d.className='pdf-split-dots-bot'; evB.forEach(e=>{const b=document.createElement('div'); b.className=`pdf-split-dot bg-${e.type}`; d.appendChild(b);}); el.appendChild(d); }
+                    }
+                } else {
+                    if (cell.type === 'prev' || cell.type === 'next') el.classList.add('other-month');
+                    const num = document.createElement('span'); num.className = 'pdf-day-num'; num.innerText = cell.num; el.appendChild(num);
+                    if (cell.type === 'curr' && !isWeekend) {
+                        const evs = getEvents(cell.dateStr);
+                        if (evs.length > 0) {
+                            const bc = document.createElement('div'); bc.className='pdf-bars-container';
+                            evs.forEach(e => { const b = document.createElement('div'); b.className = `pdf-bar bg-${e.type}`; bc.appendChild(b); eventsForList.push({day: cell.num, ...e}); });
+                            el.appendChild(bc);
+                        }
+                    }
+                }
+                grid.appendChild(el);
+            });
+            card.appendChild(grid);
+
+            const listDiv = document.createElement('div'); listDiv.className = 'pdf-month-list';
+            if (eventsForList.length > 0) {
+                const grouped = groupEvents(eventsForList);
+                const listGrid = document.createElement('div'); listGrid.className = 'pdf-list-grid';
+                grouped.forEach(g => {
+                    const item = document.createElement('div'); item.className = 'pdf-list-item';
+                    const isLong = g.dates.length > 15;
+                    if (isLong) item.innerHTML = `<span class="pdf-dot bg-${g.type}"></span> ${g.title}`;
+                    else item.innerHTML = `<span class="pdf-dot bg-${g.type}"></span><span class="pdf-range">${g.dates}:</span> ${g.title}`;
+                    listGrid.appendChild(item);
+                });
+                listDiv.appendChild(listGrid);
+            } else { listDiv.innerHTML = '<div style="color:#ccc; text-align:center;">-</div>'; }
+            card.appendChild(listDiv);
+            return card;
+        }
+
+        loadCalendar();
+    </script>
+</body>
+</html>
